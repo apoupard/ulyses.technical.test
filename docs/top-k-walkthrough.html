@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Top-K Best-Selling Vehicles — Algorithm Walkthrough</title>
+<style>
+  :root {
+    --bg: #fdfdfd;
+    --fg: #222;
+    --muted: #666;
+    --accent: #2563eb;
+    --code-bg: #f4f4f5;
+    --border: #e4e4e7;
+    --highlight: #fef3c7;
+    --root: #fde68a;
+    --kept: #bbf7d0;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6;
+    color: var(--fg);
+    background: var(--bg);
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+  }
+  h1, h2, h3 { color: #111; line-height: 1.25; }
+  h1 { border-bottom: 2px solid var(--accent); padding-bottom: 0.4rem; }
+  h2 { margin-top: 2.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+  h3 { margin-top: 1.5rem; }
+  code, pre {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.92em;
+  }
+  code { background: var(--code-bg); padding: 0.1em 0.4em; border-radius: 3px; }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1rem;
+    overflow-x: auto;
+    font-size: 0.88em;
+  }
+  pre code { background: transparent; padding: 0; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1rem 0;
+    font-size: 0.94em;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 0.5rem 0.8rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: var(--code-bg); }
+  .step {
+    background: #fafafa;
+    border-left: 4px solid var(--accent);
+    border-radius: 4px;
+    padding: 1rem 1.2rem;
+    margin: 1.5rem 0;
+  }
+  .step h4 {
+    margin: 0 0 0.5rem;
+    color: var(--accent);
+  }
+  .diagram {
+    text-align: center;
+    margin: 1rem 0;
+  }
+  .diagram svg { max-width: 100%; height: auto; }
+  .legend {
+    display: flex;
+    gap: 1.2rem;
+    flex-wrap: wrap;
+    font-size: 0.88em;
+    color: var(--muted);
+    margin: 0.5rem 0 1.5rem;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .legend .swatch {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 1px solid #aaa;
+    border-radius: 3px;
+  }
+  .callout {
+    background: var(--highlight);
+    border-left: 4px solid #f59e0b;
+    padding: 0.8rem 1rem;
+    margin: 1rem 0;
+    border-radius: 4px;
+  }
+  .muted { color: var(--muted); font-size: 0.9em; }
+  .array-row { display: flex; gap: 0; justify-content: center; margin: 0.5rem 0; }
+  .array-cell {
+    border: 1px solid #888;
+    padding: 0.4rem 0.6rem;
+    min-width: 64px;
+    text-align: center;
+    font-family: "SF Mono", Menlo, monospace;
+    background: white;
+  }
+  .array-cell.root { background: var(--root); }
+  .array-cell.kept { background: var(--kept); }
+  .array-cell .idx { display: block; font-size: 0.75em; color: var(--muted); }
+  hr { border: none; border-top: 1px dashed var(--border); margin: 2rem 0; }
+</style>
+</head>
+<body>
+
+<h1>Top-K Best-Selling Vehicles — Algorithm Walkthrough</h1>
+<p class="muted">How <code>BestSellingVehicleRanker</code> and <code>TopKMinHeap</code> turn millions of sales rows into the top-K vehicles in <strong>O(N log K)</strong> time with <strong>O(K)</strong> memory — and why we don't use any built-in sort utility.</p>
+
+<h2>1 · The problem</h2>
+<p>The README asks for an endpoint that returns the <strong>top 5 best-selling vehicles</strong> (optionally filtered by date range). The constraints:</p>
+<ul>
+  <li>Retrieve all sales from the database (<strong>no</strong> <code>ORDER BY</code> / <code>LIMIT</code> at the SQL level).</li>
+  <li><strong>No</strong> <code>Collections.sort()</code> or any built-in sort utility.</li>
+  <li>Must <strong>scale to millions</strong> of sales rows.</li>
+  <li>Implement the selection logic in Java.</li>
+</ul>
+<p>So we need a one-pass selection of the K largest counts where K is small (5) and N is huge.</p>
+
+<h2>2 · The two-stage approach</h2>
+<table>
+  <thead><tr><th>Stage</th><th>Where</th><th>What</th><th>Cost</th></tr></thead>
+  <tbody>
+  <tr>
+    <td>① Aggregate</td>
+    <td><code>SalesServiceImpl.getBestSellingVehicles</code></td>
+    <td>Single pass over N sales rows; date-filter; count per vehicle id into a <code>HashMap&lt;Long, Long&gt;</code>.</td>
+    <td>O(N) time, O(V) memory (V = distinct vehicles).</td>
+  </tr>
+  <tr>
+    <td>② Select top-K</td>
+    <td><code>BestSellingVehicleRanker.rank</code></td>
+    <td>Walk the per-vehicle map, feed each <code>(vehicleId, count)</code> into a fixed-capacity min-heap. Heap drains into a descending result list.</td>
+    <td>O(V log K) time, O(K) memory.</td>
+  </tr>
+  </tbody>
+</table>
+<p>This document focuses on stage ②.</p>
+
+<h2>3 · What is a min-heap (size K)?</h2>
+<p>A <strong>min-heap</strong> is a binary tree where every parent's value is ≤ its children's values. Stored as a flat array; index math gives the tree shape:</p>
+<ul>
+  <li><code>parent(i) = (i - 1) / 2</code></li>
+  <li><code>left(i)  = 2*i + 1</code></li>
+  <li><code>right(i) = 2*i + 2</code></li>
+</ul>
+<p>The trick for top-K <strong>largest</strong>: keep a min-heap whose capacity is K (in the code this is the <code>topK</code> field). The root is the <em>smallest of the K kept</em>. When a new candidate arrives:</p>
+<ul>
+  <li>If heap not full → insert.</li>
+  <li>If heap full AND candidate > root → evict root, insert candidate.</li>
+  <li>If heap full AND candidate ≤ root → ignore. Candidate can never be in the top-K.</li>
+</ul>
+<p>So at any moment the heap holds the <strong>K best seen so far</strong>, and the weakest member is always at the root, ready to be kicked out.</p>
+
+<h2>4 · Worked example</h2>
+<p>Imagine 6 vehicles with these aggregated sales counts:</p>
+<table>
+  <thead><tr><th>Vehicle</th><th>id</th><th>count</th></tr></thead>
+  <tbody>
+    <tr><td>A — Clio</td><td>1</td><td>3</td></tr>
+    <tr><td>B — Megane</td><td>2</td><td>8</td></tr>
+    <tr><td>C — Captur</td><td>3</td><td>5</td></tr>
+    <tr><td>D — Corsa</td><td>4</td><td>12</td></tr>
+    <tr><td>E — Astra</td><td>5</td><td>7</td></tr>
+    <tr><td>F — Mokka</td><td>6</td><td>9</td></tr>
+  </tbody>
+</table>
+<p>We want the top-3 in descending order. Expected result: <strong>D=12, F=9, B=8</strong>.</p>
+
+<div class="legend">
+  <span><span class="swatch" style="background: var(--root);"></span> Root (smallest)</span>
+  <span><span class="swatch" style="background: var(--kept);"></span> Just inserted / replaced</span>
+</div>
+
+<h3>4.1 · Building the heap with <code>offer()</code></h3>
+
+<div class="step">
+  <h4>Step 1 — offer(A, 3)</h4>
+  <p>Heap is empty (size 0 &lt; topK = 3). Insert at end (index 0). No parent to sift against.</p>
+  <div class="array-row">
+    <div class="array-cell root">A=3<span class="idx">[0]</span></div>
+  </div>
+  <div class="diagram">
+    <svg viewBox="0 0 200 70" width="200">
+      <circle cx="100" cy="30" r="22" fill="#fde68a" stroke="#888"/>
+      <text x="100" y="34" text-anchor="middle" font-family="monospace" font-size="11">A=3</text>
+    </svg>
+  </div>
+</div>
+
+<div class="step">
+  <h4>Step 2 — offer(B, 8)</h4>
+  <p>Size 1 &lt; topK = 3. Insert at index 1. <code>siftUp</code>: parent at index 0 is A=3. Since 8 ≥ 3, no swap. Done.</p>
+  <div class="array-row">
+    <div class="array-cell root">A=3<span class="idx">[0]</span></div>
+    <div class="array-cell kept">B=8<span class="idx">[1]</span></div>
+  </div>
+  <div class="diagram">
+    <svg viewBox="0 0 240 130" width="240">
+      <line x1="120" y1="40" x2="80" y2="90" stroke="#888"/>
+      <circle cx="120" cy="30" r="22" fill="#fde68a" stroke="#888"/>
+      <text x="120" y="34" text-anchor="middle" font-family="monospace" font-size="11">A=3</text>
+      <circle cx="80" cy="100" r="22" fill="#bbf7d0" stroke="#888"/>
+      <text x="80" y="104" text-anchor="middle" font-family="monospace" font-size="11">B=8</text>
+    </svg>
+  </div>
+</div>
+
+<div class="step">
+  <h4>Step 3 — offer(C, 5)</h4>
+  <p>Size 2 &lt; topK = 3. Insert at index 2. <code>siftUp</code>: parent at index 0 is A=3. 5 ≥ 3, no swap.</p>
+  <div class="array-row">
+    <div class="array-cell root">A=3<span class="idx">[0]</span></div>
+    <div class="array-cell">B=8<span class="idx">[1]</span></div>
+    <div class="array-cell kept">C=5<span class="idx">[2]</span></div>
+  </div>
+  <div class="diagram">
+    <svg viewBox="0 0 240 130" width="240">
+      <line x1="120" y1="40" x2="80" y2="90" stroke="#888"/>
+      <line x1="120" y1="40" x2="160" y2="90" stroke="#888"/>
+      <circle cx="120" cy="30" r="22" fill="#fde68a" stroke="#888"/>
+      <text x="120" y="34" text-anchor="middle" font-family="monospace" font-size="11">A=3</text>
+      <circle cx="80" cy="100" r="22" fill="white" stroke="#888"/>
+      <text x="80" y="104" text-anchor="middle" font-family="monospace" font-size="11">B=8</text>
+      <circle cx="160" cy="100" r="22" fill="#bbf7d0" stroke="#888"/>
+      <text x="160" y="104" text-anchor="middle" font-family="monospace" font-size="11">C=5</text>
+    </svg>
+  </div>
+  <p class="muted">Heap is now full (size = topK = 3). From here on, candidates only displace the root if they beat it.</p>
+</div>
+
+<div class="step">
+  <h4>Step 4 — offer(D, 12)</h4>
+  <p>Size 3 = topK. Compare 12 with root A=3. <strong>12 &gt; 3</strong> → D overwrites the root at index 0 (A is evicted). B and C stay where they are.</p>
+  <div class="array-row">
+    <div class="array-cell kept">D=12<span class="idx">[0]</span></div>
+    <div class="array-cell">B=8<span class="idx">[1]</span></div>
+    <div class="array-cell">C=5<span class="idx">[2]</span></div>
+  </div>
+  <p>Heap invariant broken (parent 12 &gt; children 8, 5). Run <code>siftDown</code> from index 0: children are B=8 (left), C=5 (right). Smallest child is C=5. D=12 &gt; 5, swap indices 0 and 2.</p>
+  <div class="array-row">
+    <div class="array-cell root">C=5<span class="idx">[0]</span></div>
+    <div class="array-cell">B=8<span class="idx">[1]</span></div>
+    <div class="array-cell">D=12<span class="idx">[2]</span></div>
+  </div>
+  <p>Continue siftDown from index 2: it's a leaf, done.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 240 130" width="240">
+      <line x1="120" y1="40" x2="80" y2="90" stroke="#888"/>
+      <line x1="120" y1="40" x2="160" y2="90" stroke="#888"/>
+      <circle cx="120" cy="30" r="22" fill="#fde68a" stroke="#888"/>
+      <text x="120" y="34" text-anchor="middle" font-family="monospace" font-size="11">C=5</text>
+      <circle cx="80" cy="100" r="22" fill="white" stroke="#888"/>
+      <text x="80" y="104" text-anchor="middle" font-family="monospace" font-size="11">B=8</text>
+      <circle cx="160" cy="100" r="22" fill="white" stroke="#888"/>
+      <text x="160" y="104" text-anchor="middle" font-family="monospace" font-size="11">D=12</text>
+    </svg>
+  </div>
+  <p class="muted">Invariant preserved: parent (5) ≤ both children (8, 12). The heap still holds the best 3 seen so far: {C=5, B=8, D=12}.</p>
+</div>
+
+<div class="step">
+  <h4>Step 5 — offer(E, 7)</h4>
+  <p>Size 3 = topK. Compare 7 with root C=5. <strong>7 &gt; 5</strong> → E overwrites the root at index 0 (C is evicted). B and D stay where they are.</p>
+  <div class="array-row">
+    <div class="array-cell root">E=7<span class="idx">[0]</span></div>
+    <div class="array-cell">B=8<span class="idx">[1]</span></div>
+    <div class="array-cell">D=12<span class="idx">[2]</span></div>
+  </div>
+  <p><code>siftDown</code> from index 0: children are B=8 (left), D=12 (right). Smallest child is B=8. <strong>7 &lt; 8</strong>, parent already smaller than both children → no swap, exit. Heap stays as above.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 240 130" width="240">
+      <line x1="120" y1="40" x2="80" y2="90" stroke="#888"/>
+      <line x1="120" y1="40" x2="160" y2="90" stroke="#888"/>
+      <circle cx="120" cy="30" r="22" fill="#fde68a" stroke="#888"/>
+      <text x="120" y="34" text-anchor="middle" font-family="monospace" font-size="11">E=7</text>
+      <circle cx="80" cy="100" r="22" fill="white" stroke="#888"/>
+      <text x="80" y="104" text-anchor="middle" font-family="monospace" font-size="11">B=8</text>
+      <circle cx="160" cy="100" r="22" fill="white" stroke="#888"/>
+      <text x="160" y="104" text-anchor="middle" font-family="monospace" font-size="11">D=12</text>
+    </svg>
+  </div>
+  <p class="muted">Heap state after step 5: {E=7, B=8, D=12}. Notice: <strong>the array is heap-ordered, NOT sorted</strong> (siblings 8 and 12 have no order relation).</p>
+</div>
+
+<div class="step">
+  <h4>Step 6 — offer(F, 9)</h4>
+  <p>Size 3 = topK. Compare 9 with root E=7. <strong>9 &gt; 7</strong> → F overwrites the root at index 0 (E is evicted). B and D stay where they are.</p>
+  <div class="array-row">
+    <div class="array-cell kept">F=9<span class="idx">[0]</span></div>
+    <div class="array-cell">B=8<span class="idx">[1]</span></div>
+    <div class="array-cell">D=12<span class="idx">[2]</span></div>
+  </div>
+  <p>Heap invariant broken (parent 9 &gt; child B=8). Run <code>siftDown</code> from index 0: children are B=8 (left), D=12 (right). Smallest child is B=8. F=9 &gt; 8, swap indices 0 and 1.</p>
+  <div class="array-row">
+    <div class="array-cell root">B=8<span class="idx">[0]</span></div>
+    <div class="array-cell">F=9<span class="idx">[1]</span></div>
+    <div class="array-cell">D=12<span class="idx">[2]</span></div>
+  </div>
+  <p>Continue siftDown from index 1: no children (left=3 ≥ size=3). Done.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 240 130" width="240">
+      <line x1="120" y1="40" x2="80" y2="90" stroke="#888"/>
+      <line x1="120" y1="40" x2="160" y2="90" stroke="#888"/>
+      <circle cx="120" cy="30" r="22" fill="#fde68a" stroke="#888"/>
+      <text x="120" y="34" text-anchor="middle" font-family="monospace" font-size="11">B=8</text>
+      <circle cx="80" cy="100" r="22" fill="white" stroke="#888"/>
+      <text x="80" y="104" text-anchor="middle" font-family="monospace" font-size="11">F=9</text>
+      <circle cx="160" cy="100" r="22" fill="white" stroke="#888"/>
+      <text x="160" y="104" text-anchor="middle" font-family="monospace" font-size="11">D=12</text>
+    </svg>
+  </div>
+  <p class="muted">Final heap state. Best 3: {B=8, F=9, D=12}. E=7 was bumped out — it's no longer in the top-3.</p>
+</div>
+
+<h3>4.2 · Draining with <code>pollMin()</code></h3>
+<p>To get the K elements in ascending order, we repeatedly extract the root. Each <code>pollMin</code>:</p>
+<ol>
+  <li>Save root as the answer.</li>
+  <li>Move the last leaf to the root slot.</li>
+  <li><code>siftDown</code> the new root to restore the invariant.</li>
+</ol>
+
+<div class="step">
+  <h4>Drain 1 — pollMin returns B=8</h4>
+  <p>Take root B=8. Move last leaf D=12 (at index 2) to index 0. <code>siftDown</code> from index 0: only child F=9 (left, since right=2 ≥ size=2). 12 &gt; 9, swap.</p>
+  <div class="array-row">
+    <div class="array-cell root">F=9<span class="idx">[0]</span></div>
+    <div class="array-cell">D=12<span class="idx">[1]</span></div>
+  </div>
+</div>
+
+<div class="step">
+  <h4>Drain 2 — pollMin returns F=9</h4>
+  <p>Take root F=9. Move last leaf D=12 (at index 1) to index 0. <code>siftDown(0)</code> is called but exits immediately — the new root has no children (left=1 ≥ size=1).</p>
+  <div class="array-row">
+    <div class="array-cell root">D=12<span class="idx">[0]</span></div>
+  </div>
+</div>
+
+<div class="step">
+  <h4>Drain 3 — pollMin returns D=12</h4>
+  <p>Take root D=12. Heap is now empty.</p>
+</div>
+
+<p>Ascending sequence emerging from the heap: <strong>8, 9, 12</strong>. The ranker fills the result list back-to-front so the public output is descending: <strong>D=12, F=9, B=8</strong>.</p>
+
+<h2>5 · The ranker code, annotated</h2>
+<pre><code>public static List&lt;VehicleSalesCount&gt; rank(
+        Map&lt;Long, Long&gt; countsByVehicle,
+        Map&lt;Long, Vehicle&gt; vehicleById,
+        int topK) {
+    if (topK &lt;= 0) {
+        throw new IllegalArgumentException("topK must be positive");
+    }
+
+    // (1) Build heap with id-based tiebreak so equal counts resolve deterministically.
+    TopKMinHeap&lt;Vehicle&gt; heap = new TopKMinHeap&lt;&gt;(
+            topK, Comparator.comparingLong(Vehicle::getId));
+
+    // (2) Offer each aggregated (vehicle, count) pair. Heap keeps top-K live.
+    countsByVehicle.forEach(
+            (vehicleId, count) -&gt; heap.offer(vehicleById.get(vehicleId), count));
+
+    // (3) Pre-size result; drain ascending and fill back-to-front for descending output.
+    int n = heap.size();
+    List&lt;VehicleSalesCount&gt; result = new ArrayList&lt;&gt;(Collections.nCopies(n, null));
+    for (int i = n - 1; i &gt;= 0; i--) {
+        TopKMinHeap.Entry&lt;Vehicle&gt; entry = heap.pollMin();
+        Vehicle vehicle = entry.item();
+        result.set(i, new VehicleSalesCount(vehicle, vehicle.getBrand(), entry.count()));
+    }
+    return result;
+}</code></pre>
+
+<div class="callout">
+  <strong>Why <code>Collections.nCopies(n, null)</code>?</strong> <code>new ArrayList&lt;&gt;(n)</code> only sets backing-array <em>capacity</em>; <code>size()</code> stays 0 and <code>set(i, …)</code> would throw. Pre-filling with <code>n</code> nulls makes the list size-<code>n</code> so <code>set(i, …)</code> works back-to-front.
+</div>
+
+<h2>6 · Heap internals — the two key methods</h2>
+
+<h3>6.1 · <code>offer(item, count)</code></h3>
+<pre><code>public void offer(T item, long count) {
+    if (size &lt; topK) {
+        items[size] = new Entry&lt;&gt;(item, count);   // append at end
+        siftUp(size);                              // bubble up to right place
+        size++;
+    } else if (compare(count, item, items[0]) &gt; 0) {
+        items[0] = new Entry&lt;&gt;(item, count);       // replace root
+        siftDown(0);                               // sink to right place
+    }
+    // else: heap full and candidate ≤ root → ignored
+}</code></pre>
+<p>The optimisation: when the candidate loses, no <code>Entry</code> object is allocated. Only winners produce a new <code>Entry</code> — important when N is millions and most candidates lose.</p>
+
+<h3>6.2 · <code>pollMin()</code></h3>
+<pre><code>public Entry&lt;T&gt; pollMin() {
+    if (size == 0) return null;
+    Entry&lt;T&gt; min = items[0];          // save root
+    size--;
+    if (size &gt; 0) {
+        items[0] = items[size];        // last leaf → root
+        items[size] = null;            // help GC
+        siftDown(0);                   // restore invariant
+    } else {
+        items[0] = null;
+    }
+    return min;
+}</code></pre>
+
+<h3>6.3 · <code>siftUp</code> and <code>siftDown</code></h3>
+<p><code>siftUp(i)</code>: while node at <code>i</code> is smaller than its parent, swap with parent. Walks up O(log K) levels.</p>
+<p><code>siftDown(i)</code>: while node at <code>i</code> is bigger than its smallest child, swap with that child. Walks down O(log K) levels.</p>
+<p>Both run in time proportional to tree height = <code>⌈log₂ K⌉</code>. For the walkthrough's K = 3, that's ≤ 2 swap-steps per call. For the README's production K = 5, ≤ 3 swap-steps. Concretely you saw this in Step 4 (one swap), Step 6 (one swap), and several drain calls (zero or one swap each).</p>
+
+<h2>7 · Tie-break rule</h2>
+<p>When two vehicles share the same count, the heap must still pick deterministically. The constructor takes a <code>Comparator&lt;? super T&gt;</code> applied <em>only</em> on count ties:</p>
+<pre><code>private int compare(long countA, T itemA, Entry&lt;T&gt; b) {
+    int c = Long.compare(countA, b.count());
+    if (c != 0) return c;
+    if (tiebreak == null) return 0;
+    return tiebreak.compare(itemA, b.item());
+}</code></pre>
+<p>The ranker passes <code>Comparator.comparingLong(Vehicle::getId)</code>. Net effect: on a count tie, the <strong>higher vehicle id wins</strong> (because the smaller-id is treated as the heap-min and gets evicted first).</p>
+<p class="muted">In the worked example above, no two vehicles share a count, so the tiebreak never fires. To see it in action: imagine an extra <code>offer(G, 8)</code> (id=7, same count as B=8) after Step 6 — G would be compared against the current root B=8 (id=2), counts tie, then ids compare: 7 &gt; 2, so G evicts B. Heap becomes {G=8, F=9, D=12} and the final output would be <strong>D=12, F=9, G=8</strong>.</p>
+
+<h2>8 · Complexity</h2>
+<table>
+  <thead><tr><th>Operation</th><th>Time</th><th>Memory</th></tr></thead>
+  <tbody>
+    <tr><td>Aggregate N sales</td><td>O(N)</td><td>O(V)</td></tr>
+    <tr><td>Offer V candidates into heap</td><td>O(V log K)</td><td>O(K)</td></tr>
+    <tr><td>Drain heap into result</td><td>O(K log K)</td><td>O(K)</td></tr>
+    <tr><td><strong>Total</strong></td><td><strong>O(N + V log K)</strong></td><td><strong>O(V + K)</strong></td></tr>
+  </tbody>
+</table>
+<p>For N = 10 million, V = 1000 distinct vehicles, K = 5: <code>V log K ≈ 1000 × 2.3 ≈ 2300</code> heap operations. The whole top-K selection is dominated by the aggregation pass.</p>
+
+<h2>9 · Why this matches the README constraints</h2>
+<ul>
+  <li><strong>No SQL sort:</strong> <code>SalesRepository</code> just returns rows; ordering happens in Java.</li>
+  <li><strong>No <code>Collections.sort()</code>:</strong> the heap-based selection plus the back-to-front fill avoid any JDK sort utility.</li>
+  <li><strong>Scales to millions:</strong> single linear pass for aggregation; constant K memory for selection. No <code>O(N²)</code> or <code>O(N log N)</code> step on the hot path.</li>
+  <li><strong>Custom implementation:</strong> <code>TopKMinHeap</code> is hand-written — no <code>PriorityQueue</code>, no <code>Arrays.sort</code>.</li>
+</ul>
+
+<hr/>
+<p class="muted">Files:
+<code>src/main/java/com/septeo/ulyses/technical/test/sort/TopKMinHeap.java</code> ·
+<code>src/main/java/com/septeo/ulyses/technical/test/service/BestSellingVehicleRanker.java</code></p>
+
+</body>
+</html>
