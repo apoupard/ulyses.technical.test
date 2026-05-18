@@ -4,6 +4,10 @@ import com.septeo.ulyses.technical.test.entity.Brand;
 import com.septeo.ulyses.technical.test.repository.BrandRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +17,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,15 +30,24 @@ import static org.mockito.Mockito.when;
  *       threads observe the same miss simultaneously.</li>
  * </ul>
  */
+@SpringBootTest
 class BrandServiceImplTest {
 
+    @Autowired
+    private BrandService service;
+
+    @Autowired
+    private CacheManager cacheManager;
+
+    @MockitoBean
     private BrandRepository repository;
-    private BrandServiceImpl service;
 
     @BeforeEach
-    void setUp() {
-        repository = mock(BrandRepository.class);
-        service = new BrandServiceImpl(repository, 60);
+    void clearCaches() {
+        cacheManager.getCacheNames().forEach(name -> {
+            var cache = cacheManager.getCache(name);
+            if (cache != null) cache.clear();
+        });
     }
 
     @Test

@@ -1,37 +1,33 @@
 package com.septeo.ulyses.technical.test.service;
 
-import com.septeo.ulyses.technical.test.cache.TtlCache;
 import com.septeo.ulyses.technical.test.entity.Brand;
 import com.septeo.ulyses.technical.test.repository.BrandRepository;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Implementation of the BrandService interface.
- * Read methods are served from a TTL cache as required by the README;
- * mutations invalidate the affected entries.
+ * Read methods are cached as required by the README via Spring's
+ * {@code @Cacheable} abstraction; mutations evict the affected entries.
  */
 @Service
 @Transactional(readOnly = false)
 public class BrandServiceImpl implements BrandService {
 
-    private static final String LIST_KEY = "all";
+    static final String LIST_CACHE = "brands.list";
+    static final String BY_ID_CACHE = "brands.byId";
+    private static final String LIST_KEY = "'all'";
 
     private final BrandRepository brandRepository;
-    private final TtlCache<Long, Optional<Brand>> byIdCache;
-    private final TtlCache<String, List<Brand>> listCache;
 
-    public BrandServiceImpl(BrandRepository brandRepository,
-                            @Value("${app.cache.brand.ttl-seconds:60}") long ttlSeconds) {
+    public BrandServiceImpl(BrandRepository brandRepository) {
         this.brandRepository = brandRepository;
-        Duration ttl = Duration.ofSeconds(ttlSeconds);
-        this.byIdCache = new TtlCache<>(ttl);
-        this.listCache = new TtlCache<>(ttl);
     }
 
     /**
@@ -39,8 +35,9 @@ public class BrandServiceImpl implements BrandService {
      */
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = LIST_CACHE, key = LIST_KEY, sync = true)
     public List<Brand> getAllBrands() {
-        return listCache.get(LIST_KEY, brandRepository::findAll);
+        return brandRepository.findAll();
     }
 
     /**
@@ -48,33 +45,32 @@ public class BrandServiceImpl implements BrandService {
      */
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = BY_ID_CACHE, key = "#id", sync = true)
     public Optional<Brand> getBrandById(Long id) {
-        return byIdCache.get(id, () -> brandRepository.findById(id));
+        return brandRepository.findById(id);
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = BY_ID_CACHE, key = "#brand.id", condition = "#brand.id != null"),
+            @CacheEvict(value = LIST_CACHE, allEntries = true)
+    })
     public Brand saveBrand(Brand brand) {
-        Brand saved = brandRepository.save(brand);
-        invalidateCaches(saved.getId());
-        return saved;
+        return brandRepository.save(brand);
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = BY_ID_CACHE, key = "#id"),
+            @CacheEvict(value = LIST_CACHE, allEntries = true)
+    })
     public void deleteBrand(Long id) {
         brandRepository.deleteById(id);
-        invalidateCaches(id);
-    }
-
-    private void invalidateCaches(Long id) {
-        listCache.invalidateAll();
-        if (id != null) {
-            byIdCache.invalidate(id);
-        }
     }
 }
