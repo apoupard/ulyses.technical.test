@@ -7,6 +7,10 @@ import com.septeo.ulyses.technical.test.repository.SalesRepository;
 import com.septeo.ulyses.technical.test.repository.VehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -14,11 +18,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,6 +45,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 class SecurityConfigTest {
+
+    private static final String BRAND_JSON = "{\"name\":\"X\",\"description\":\"y\"}";
+    private static final String VEHICLE_JSON = "{\"model\":\"X\",\"year\":\"2024\",\"color\":\"Red\",\"brand\":{\"id\":1}}";
 
     @Autowired
     private WebApplicationContext context;
@@ -71,66 +80,44 @@ class SecurityConfigTest {
         when(salesRepository.findAll()).thenReturn(List.of());
     }
 
-    @Test
-    void getBrandsIsPublic() throws Exception {
-        mockMvc.perform(get("/api/brands")).andExpect(status().isOk());
+    @ParameterizedTest(name = "GET {0} is public")
+    @ValueSource(strings = {
+            "/api/brands",
+            "/api/brands/1",
+            "/api/vehicles",
+            "/api/vehicles/1",
+            "/api/sales",
+            "/api/sales/brands/1",
+            "/api/sales/vehicles/1",
+            "/api/sales/vehicles/bestSelling"
+    })
+    void getEndpointsArePublic(String path) throws Exception {
+        mockMvc.perform(get(path)).andExpect(status().isOk());
     }
 
-    @Test
-    void getVehiclesIsPublic() throws Exception {
-        mockMvc.perform(get("/api/vehicles")).andExpect(status().isOk());
+    static Stream<Arguments> writeRoutes() {
+        return Stream.of(
+                Arguments.of("POST", "/api/brands", BRAND_JSON, 201),
+                Arguments.of("PUT", "/api/brands/1", BRAND_JSON, 200),
+                Arguments.of("DELETE", "/api/brands/1", null, 204),
+                Arguments.of("POST", "/api/vehicles", VEHICLE_JSON, 201),
+                Arguments.of("PUT", "/api/vehicles/1", VEHICLE_JSON, 200),
+                Arguments.of("DELETE", "/api/vehicles/1", null, 204)
+        );
     }
 
-    @Test
-    void getSalesIsPublic() throws Exception {
-        mockMvc.perform(get("/api/sales")).andExpect(status().isOk());
-    }
-
-    @Test
-    void postBrandWithoutAuthIsUnauthorized() throws Exception {
-        mockMvc.perform(post("/api/brands")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"X\",\"description\":\"y\"}"))
+    @ParameterizedTest(name = "{0} {1} without auth returns 401")
+    @MethodSource("writeRoutes")
+    void writeWithoutAuthIsUnauthorized(String method, String path, String body, int expectedAuthStatus) throws Exception {
+        mockMvc.perform(buildRequest(method, path, body, false))
                 .andExpect(status().isUnauthorized());
     }
 
-    @Test
-    void postBrandWithAuthIsAllowed() throws Exception {
-        mockMvc.perform(post("/api/brands")
-                        .with(httpBasic("admin", "admin"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"X\",\"description\":\"y\"}"))
-                .andExpect(status().isCreated());
-    }
-
-    @Test
-    void putBrandWithoutAuthIsUnauthorized() throws Exception {
-        mockMvc.perform(put("/api/brands/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"X\",\"description\":\"y\"}"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void putBrandWithAuthIsAllowed() throws Exception {
-        mockMvc.perform(put("/api/brands/1")
-                        .with(httpBasic("admin", "admin"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"X\",\"description\":\"y\"}"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    void deleteBrandWithoutAuthIsUnauthorized() throws Exception {
-        mockMvc.perform(delete("/api/brands/1"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void deleteBrandWithAuthIsAllowed() throws Exception {
-        mockMvc.perform(delete("/api/brands/1")
-                        .with(httpBasic("admin", "admin")))
-                .andExpect(status().isNoContent());
+    @ParameterizedTest(name = "{0} {1} with auth returns {3}")
+    @MethodSource("writeRoutes")
+    void writeWithAuthIsAllowed(String method, String path, String body, int expectedAuthStatus) throws Exception {
+        mockMvc.perform(buildRequest(method, path, body, true))
+                .andExpect(status().is(expectedAuthStatus));
     }
 
     @Test
@@ -138,7 +125,7 @@ class SecurityConfigTest {
         mockMvc.perform(post("/api/brands")
                         .with(httpBasic("admin", "wrong-password"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"X\"}"))
+                        .content(BRAND_JSON))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -169,5 +156,21 @@ class SecurityConfigTest {
         assertThat(hash).startsWith("$2");
         assertThat(passwordEncoder.matches("s3cret", hash)).isTrue();
         assertThat(passwordEncoder.matches("wrong", hash)).isFalse();
+    }
+
+    private static MockHttpServletRequestBuilder buildRequest(String method, String path, String body, boolean authenticated) {
+        MockHttpServletRequestBuilder rb = switch (method) {
+            case "POST" -> post(path);
+            case "PUT" -> put(path);
+            case "DELETE" -> delete(path);
+            default -> throw new IllegalArgumentException("Unsupported method: " + method);
+        };
+        if (body != null) {
+            rb.contentType(MediaType.APPLICATION_JSON).content(body);
+        }
+        if (authenticated) {
+            rb.with(httpBasic("admin", "admin"));
+        }
+        return rb;
     }
 }
