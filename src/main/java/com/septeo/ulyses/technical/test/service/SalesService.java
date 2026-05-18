@@ -1,10 +1,8 @@
 package com.septeo.ulyses.technical.test.service;
 
-import com.septeo.ulyses.technical.test.entity.Brand;
 import com.septeo.ulyses.technical.test.entity.Sales;
-import com.septeo.ulyses.technical.test.entity.Vehicle;
+import com.septeo.ulyses.technical.test.dto.PageResponse;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,18 +12,35 @@ import java.util.Optional;
 public interface SalesService {
 
     /**
-     * Get all sales.
+     * Get a paginated slice of sales.
      *
-     * @return a list of all sales
+     * @param page     the 1-based page number; values below 1 are clamped to 1
+     * @param pageSize the number of items per page
+     * @return the page of sales
      */
-    List<Sales> getAllSales();
+    PageResponse<Sales> getSales(int page, int pageSize);
 
     /**
-     * Get a sales by its ID.
+     * Get a sale by its ID.
      *
-     * @param id the ID of the sales to find
-     * @return an Optional containing the sales if found, or empty if not found
+     * @param id the ID of the sale to find
+     * @return an Optional containing the sale if found, or empty if not found
      */
     Optional<Sales> getSalesById(Long id);
 
+    /**
+     * Get all sales for a given brand.
+     *
+     * @param brandId the ID of the brand
+     * @return a list of all sales for the given brand
+     */
+    List<Sales> getSalesByBrandId(Long brandId);
+
+    /**
+     * Get all sales for a given vehicle.
+     *
+     * @param vehicleId the ID of the vehicle
+     * @return a list of all sales for the given vehicle
+     */
+    List<Sales> getSalesByVehicleId(Long vehicleId);
 }

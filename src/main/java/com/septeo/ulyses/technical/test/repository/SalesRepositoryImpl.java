@@ -1,15 +1,12 @@
 package com.septeo.ulyses.technical.test.repository;
 
-import com.septeo.ulyses.technical.test.entity.Brand;
 import com.septeo.ulyses.technical.test.entity.Sales;
-import com.septeo.ulyses.technical.test.entity.Vehicle;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +20,9 @@ public class SalesRepositoryImpl implements SalesRepository {
     @PersistenceContext
     private EntityManager entityManager;
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<Sales> findAll() {
         String stringQuery = "SELECT s FROM Sales s";
@@ -30,6 +30,31 @@ public class SalesRepositoryImpl implements SalesRepository {
         return query.getResultList();
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Sales> findAll(int offset, int limit) {
+        return entityManager
+                .createQuery("SELECT s FROM Sales s ORDER BY s.id ASC", Sales.class)
+                .setFirstResult(offset)
+                .setMaxResults(limit)
+                .getResultList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public long count() {
+        return entityManager
+                .createQuery("SELECT COUNT(s) FROM Sales s", Long.class)
+                .getSingleResult();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<Sales> findById(Long id) {
         String stringQuery = "SELECT s FROM Sales s WHERE s.id = :id";
@@ -41,5 +66,27 @@ public class SalesRepositoryImpl implements SalesRepository {
         } catch (NoResultException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Sales> findByBrandId(Long brandId) {
+        return entityManager
+                .createQuery("SELECT s FROM Sales s WHERE s.brand.id = :brandId", Sales.class)
+                .setParameter("brandId", brandId)
+                .getResultList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Sales> findByVehicleId(Long vehicleId) {
+        return entityManager
+                .createQuery("SELECT s FROM Sales s WHERE s.vehicle.id = :vehicleId", Sales.class)
+                .setParameter("vehicleId", vehicleId)
+                .getResultList();
     }
 }

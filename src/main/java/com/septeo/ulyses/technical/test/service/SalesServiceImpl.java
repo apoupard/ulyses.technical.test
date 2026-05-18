@@ -2,6 +2,7 @@ package com.septeo.ulyses.technical.test.service;
 
 import com.septeo.ulyses.technical.test.entity.Sales;
 import com.septeo.ulyses.technical.test.repository.SalesRepository;
+import com.septeo.ulyses.technical.test.dto.PageResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,8 +25,19 @@ public class SalesServiceImpl implements SalesService {
      * {@inheritDoc}
      */
     @Override
-    public List<Sales> getAllSales() {
-        return salesRepository.findAll();
+    public PageResponse<Sales> getSales(int page, int pageSize) {
+        if (pageSize <= 0) {
+            throw new IllegalArgumentException("pageSize must be positive");
+        }
+        int safePage = Math.max(page, 1);
+        int offset = (safePage - 1) * pageSize;
+
+        long total = salesRepository.count();
+        List<Sales> content = offset >= total
+                ? List.of()
+                : salesRepository.findAll(offset, pageSize);
+
+        return PageResponse.of(content, safePage, pageSize, total);
     }
 
     /**
@@ -36,4 +48,19 @@ public class SalesServiceImpl implements SalesService {
         return salesRepository.findById(id);
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Sales> getSalesByBrandId(Long brandId) {
+        return salesRepository.findByBrandId(brandId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Sales> getSalesByVehicleId(Long vehicleId) {
+        return salesRepository.findByVehicleId(vehicleId);
+    }
 }
