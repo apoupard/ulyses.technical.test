@@ -1,13 +1,18 @@
 package com.septeo.ulyses.technical.test.service;
 
+import com.septeo.ulyses.technical.test.dto.VehicleSalesCount;
 import com.septeo.ulyses.technical.test.entity.Sales;
+import com.septeo.ulyses.technical.test.entity.Vehicle;
 import com.septeo.ulyses.technical.test.repository.SalesRepository;
 import com.septeo.ulyses.technical.test.dto.PageResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -62,5 +67,33 @@ public class SalesServiceImpl implements SalesService {
     @Override
     public List<Sales> getSalesByVehicleId(Long vehicleId) {
         return salesRepository.findByVehicleId(vehicleId);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The README requires retrieving all sales (no SQL ORDER BY / LIMIT)
+     * and forbids built-in sort utilities. We aggregate counts in a single
+     * pass over the sales and delegate the top-K selection to
+     * {@link BestSellingVehicleRanker}.
+     */
+    @Override
+    public List<VehicleSalesCount> getBestSellingVehicles(LocalDate startDate, LocalDate endDate, int topK) {
+        List<Sales> allSales = salesRepository.findAllWithVehicleAndBrand();
+        Map<Long, Long> countsByVehicle = new HashMap<>();
+        Map<Long, Vehicle> vehicleById = new HashMap<>();
+
+        for (Sales sale : allSales) {
+            LocalDate saleDate = sale.getSaleDate();
+            if (startDate != null && saleDate.isBefore(startDate)) continue;
+            if (endDate != null && saleDate.isAfter(endDate)) continue;
+
+            Vehicle vehicle = sale.getVehicle();
+            Long vehicleId = vehicle.getId();
+            countsByVehicle.merge(vehicleId, 1L, Long::sum);
+            vehicleById.putIfAbsent(vehicleId, vehicle);
+        }
+
+        return BestSellingVehicleRanker.rank(countsByVehicle, vehicleById, topK);
     }
 }

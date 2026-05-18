@@ -12,6 +12,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -83,4 +85,13 @@ class SalesControllerTest {
         verify(salesService).getSalesByVehicleId(7L);
     }
 
+    @Test
+    void bestSellingRouteIsPreferredOverVehicleIdPattern() throws Exception {
+        when(salesService.getBestSellingVehicles(any(), any(), eq(5))).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/sales/vehicles/bestSelling"))
+                .andExpect(status().isOk());
+
+        verify(salesService).getBestSellingVehicles(any(), any(), eq(5));
+    }
 }

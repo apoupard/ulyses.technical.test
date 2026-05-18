@@ -1,8 +1,10 @@
 package com.septeo.ulyses.technical.test.service;
 
+import com.septeo.ulyses.technical.test.dto.VehicleSalesCount;
 import com.septeo.ulyses.technical.test.entity.Sales;
 import com.septeo.ulyses.technical.test.dto.PageResponse;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -43,4 +45,15 @@ public interface SalesService {
      * @return a list of all sales for the given vehicle
      */
     List<Sales> getSalesByVehicleId(Long vehicleId);
+
+    /**
+     * Get the top-K best-selling vehicles, optionally restricted to a date
+     * range (both bounds inclusive).
+     *
+     * @param startDate the inclusive lower bound, or {@code null} for no lower bound
+     * @param endDate   the inclusive upper bound, or {@code null} for no upper bound
+     * @param topK      the number of vehicles to return
+     * @return the top-K best-selling vehicles in descending order of sales count
+     */
+    List<VehicleSalesCount> getBestSellingVehicles(LocalDate startDate, LocalDate endDate, int topK);
 }

@@ -58,4 +58,14 @@ public interface SalesRepository {
      * @return a list of all sales for the given vehicle
      */
     List<Sales> findByVehicleId(Long vehicleId);
+
+    /**
+     * Find all sales with the vehicle and brand associations eagerly loaded
+     * in a single query, avoiding the N+1 problem when callers (e.g. the
+     * best-selling calculation) need to read vehicle/brand fields for
+     * every sale.
+     *
+     * @return a list of all sales with vehicle and brand pre-loaded
+     */
+    List<Sales> findAllWithVehicleAndBrand();
 }

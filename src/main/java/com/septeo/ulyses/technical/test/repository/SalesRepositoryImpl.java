@@ -89,4 +89,19 @@ public class SalesRepositoryImpl implements SalesRepository {
                 .setParameter("vehicleId", vehicleId)
                 .getResultList();
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Sales> findAllWithVehicleAndBrand() {
+        return entityManager
+                .createQuery(
+                        "SELECT s FROM Sales s "
+                                + "JOIN FETCH s.brand "
+                                + "JOIN FETCH s.vehicle v "
+                                + "JOIN FETCH v.brand",
+                        Sales.class)
+                .getResultList();
+    }
 }
