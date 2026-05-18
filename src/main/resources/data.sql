@@ -479,3 +479,6 @@ INSERT INTO sales (brand_id, vehicle_id, sale_date, price) VALUES (3, 9, '2025-0
 INSERT INTO sales (brand_id, vehicle_id, sale_date, price) VALUES (3, 9, '2025-01-02', 27650.80);
 INSERT INTO sales (brand_id, vehicle_id, sale_date, price) VALUES (3, 9, '2025-01-03', 26325.45);
 INSERT INTO sales (brand_id, vehicle_id, sale_date, price) VALUES (3, 9, '2025-01-04', 27875.30);
+
+-- Insert authentication user (BCrypt-hashed password: admin/admin)
+INSERT INTO app_users (username, password, role) VALUES ('admin', '$2a$10$kLVjZlbeMm4a4k17JxbxYuCwFcnNsxVG3Nt1Mv7IulVHavS1Ut4/e', 'ADMIN');
