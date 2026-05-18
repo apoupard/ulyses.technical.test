@@ -43,10 +43,10 @@ class TtlCacheTest {
         TtlCache<String, Integer> cache = new TtlCache<>("test", Duration.ofSeconds(10), clock);
         AtomicInteger calls = new AtomicInteger();
 
-        assertThat((Integer) cache.get("k", calls::incrementAndGet)).isEqualTo(1);
-        assertThat((Integer) cache.get("k", calls::incrementAndGet)).isEqualTo(1);
+        assertThat(cache.get("k", calls::incrementAndGet)).isEqualTo(1);
+        assertThat(cache.get("k", calls::incrementAndGet)).isEqualTo(1);
         clock.advance(Duration.ofSeconds(9));
-        assertThat((Integer) cache.get("k", calls::incrementAndGet)).isEqualTo(1);
+        assertThat(cache.get("k", calls::incrementAndGet)).isEqualTo(1);
         assertThat(calls.get()).isEqualTo(1);
     }
 
@@ -58,7 +58,7 @@ class TtlCacheTest {
 
         cache.get("k", calls::incrementAndGet);
         clock.advance(Duration.ofSeconds(11));
-        assertThat((Integer) cache.get("k", calls::incrementAndGet)).isEqualTo(2);
+        assertThat(cache.get("k", calls::incrementAndGet)).isEqualTo(2);
         assertThat(calls.get()).isEqualTo(2);
     }
 
@@ -80,25 +80,29 @@ class TtlCacheTest {
         int threads = 32;
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(threads);
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
 
-        for (int i = 0; i < threads; i++) {
-            pool.submit(() -> {
-                try {
-                    start.await();
-                    cache.get("k", () -> {
-                        try { Thread.sleep(20); } catch (InterruptedException ignored) {}
-                        return calls.incrementAndGet();
-                    });
-                } catch (InterruptedException ignored) {
-                } finally {
-                    done.countDown();
-                }
-            });
+            for (int i = 0; i < threads; i++) {
+                pool.submit(() -> {
+                    try {
+                        start.await();
+                        cache.get("k", () -> {
+                            try {
+                                Thread.sleep(20);
+                            } catch (InterruptedException ignored) {
+                            }
+                            return calls.incrementAndGet();
+                        });
+                    } catch (InterruptedException ignored) {
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            start.countDown();
+            assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+            pool.shutdownNow();
         }
-        start.countDown();
-        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
-        pool.shutdownNow();
 
         assertThat(calls.get()).isEqualTo(1);
     }

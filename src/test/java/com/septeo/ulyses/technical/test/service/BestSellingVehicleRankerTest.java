@@ -47,10 +47,10 @@ class BestSellingVehicleRankerTest {
         List<VehicleSalesCount> result = BestSellingVehicleRanker.rank(counts, vehicles, 5);
 
         assertThat(result).hasSize(1);
-        assertThat(result.get(0).vehicle().getId()).isEqualTo(1L);
-        assertThat(result.get(0).vehicle().getModel()).isEqualTo("Clio");
-        assertThat(result.get(0).brand().getName()).isEqualTo("Renault");
-        assertThat(result.get(0).salesCount()).isEqualTo(3L);
+        assertThat(result.getFirst().vehicle().getId()).isEqualTo(1L);
+        assertThat(result.getFirst().vehicle().getModel()).isEqualTo("Clio");
+        assertThat(result.getFirst().brand().getName()).isEqualTo("Renault");
+        assertThat(result.getFirst().salesCount()).isEqualTo(3L);
     }
 
     @Test

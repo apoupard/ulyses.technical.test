@@ -66,7 +66,7 @@ class AccessLogFilterTest {
         filter.doFilter(request, response, chain);
 
         assertThat(appender.list).hasSize(1);
-        ILoggingEvent event = appender.list.get(0);
+        ILoggingEvent event = appender.list.getFirst();
         assertThat(event.getLevel()).isEqualTo(Level.INFO);
         String message = event.getFormattedMessage();
         assertThat(message)
@@ -93,7 +93,7 @@ class AccessLogFilterTest {
         filter.doFilter(request, response, chain);
 
         assertThat(appender.list).hasSize(1);
-        assertThat(appender.list.get(0).getFormattedMessage())
+        assertThat(appender.list.getFirst().getFormattedMessage())
                 .contains("POST")
                 .contains("status=401");
     }
@@ -118,7 +118,7 @@ class AccessLogFilterTest {
         }
 
         assertThat(appender.list).hasSize(1);
-        assertThat(appender.list.get(0).getFormattedMessage()).contains("status=500");
+        assertThat(appender.list.getFirst().getFormattedMessage()).contains("status=500");
     }
 
     @Test
@@ -136,7 +136,7 @@ class AccessLogFilterTest {
         filter.doFilter(request, response, chain);
 
         assertThat(appender.list).hasSize(1);
-        assertThat(appender.list.get(0).getFormattedMessage())
+        assertThat(appender.list.getFirst().getFormattedMessage())
                 .contains("startDate=2025-01-01")
                 .contains("endDate=2025-01-31");
     }
@@ -155,6 +155,6 @@ class AccessLogFilterTest {
         filter.doFilter(request, response, chain);
 
         assertThat(appender.list).hasSize(1);
-        assertThat(appender.list.get(0).getFormattedMessage()).doesNotContain("?");
+        assertThat(appender.list.getFirst().getFormattedMessage()).doesNotContain("?");
     }
 }

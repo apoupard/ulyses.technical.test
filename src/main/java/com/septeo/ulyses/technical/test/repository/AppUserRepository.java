@@ -19,12 +19,4 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
      * @return an Optional containing the user if found, or empty if not found
      */
     Optional<AppUser> findByUsername(String username);
-
-    /**
-     * Check whether an application user with the given username exists.
-     *
-     * @param username the username to check
-     * @return {@code true} if a user with that username exists
-     */
-    boolean existsByUsername(String username);
 }

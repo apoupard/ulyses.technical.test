@@ -98,7 +98,7 @@ class SalesServiceBestSellingTest {
                 LocalDate.of(2025, 1, 5), null, 5);
 
         assertThat(top).hasSize(1);
-        assertThat(top.get(0).salesCount()).isEqualTo(2L);
+        assertThat(top.getFirst().salesCount()).isEqualTo(2L);
     }
 
     @Test
@@ -112,7 +112,7 @@ class SalesServiceBestSellingTest {
                 null, LocalDate.of(2025, 1, 5), 5);
 
         assertThat(top).hasSize(1);
-        assertThat(top.get(0).salesCount()).isEqualTo(5L);
+        assertThat(top.getFirst().salesCount()).isEqualTo(5L);
     }
 
     @Test
@@ -130,14 +130,14 @@ class SalesServiceBestSellingTest {
         List<VehicleSalesCount> top = service.getBestSellingVehicles(inside, inside, 5);
 
         assertThat(top).hasSize(1);
-        assertThat(top.get(0).salesCount()).isEqualTo(4L);
+        assertThat(top.getFirst().salesCount()).isEqualTo(4L);
     }
 
     @Test
     void resultExposesBrandAndModel() {
         when(salesRepository.findAllWithVehicleAndBrand()).thenReturn(makeSalesFor(42L, 1, LocalDate.of(2025, 2, 1)));
 
-        VehicleSalesCount only = service.getBestSellingVehicles(null, null, 5).get(0);
+        VehicleSalesCount only = service.getBestSellingVehicles(null, null, 5).getFirst();
 
         assertThat(only.vehicle().getId()).isEqualTo(42L);
         assertThat(only.vehicle().getModel()).isEqualTo("Model-42");
